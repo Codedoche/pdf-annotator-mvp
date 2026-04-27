@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>PDF Annotator MVP</title>
+
+  <script src="https://acrobatservices.adobe.com/view-sdk/viewer.js"></script>
+
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: Arial, sans-serif;
+    }
+
+    #topbar {
+      height: 52px;
+      background: #1f1f1f;
+      color: white;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      box-sizing: border-box;
+    }
+
+    #adobe-dc-view {
+      height: calc(100% - 52px);
+      width: 100%;
+    }
+
+    button {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      background: white;
+      color: #111;
+      font-weight: 600;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="topbar">
+    <strong>PDF Annotator MVP</strong>
+    <button onclick="exportAnnotations()">Exporter annotations</button>
+  </div>
+
+  <div id="adobe-dc-view"></div>
+
+  <script>
+    const CLIENT_ID = "d895086d35fe4e64a55df0ae83927aa3";
+
+    const params = new URLSearchParams(window.location.search);
+    const pdfUrl = params.get("pdf");
+    const fileName = params.get("name") || "plan.pdf";
+
+    let annotationManager = null;
+
+    if (!pdfUrl) {
+      document.body.innerHTML =
+        "<h2 style='padding:20px'>Erreur : aucun PDF fourni dans l’URL.</h2>";
+    }
+
+    document.addEventListener("adobe_dc_view_sdk.ready", function () {
+      const adobeDCView = new AdobeDC.View({
+        clientId: CLIENT_ID,
+        divId: "adobe-dc-view"
+      });
+
+      const previewFilePromise = adobeDCView.previewFile(
+        {
+          content: {
+            location: {
+              url: pdfUrl
+            }
+          },
+          metaData: {
+            fileName: fileName
+          }
+        },
+        {
+          embedMode: "FULL_WINDOW",
+          showAnnotationTools: true,
+          enableAnnotationAPIs: true,
+          includePDFAnnotations: true,
+          showDownloadPDF: true,
+          showPrintPDF: true
+        }
+      );
+
+      previewFilePromise.then(function (adobeViewer) {
+        adobeViewer.getAnnotationManager().then(function (manager) {
+          annotationManager = manager;
+
+          annotationManager.registerEventListener(
+            function (event) {
+              console.log("Annotation event:", event);
+            },
+            {
+              enableAnnotationEvents: true
+            }
+          );
+        });
+      });
+    });
+
+    async function exportAnnotations() {
+      if (!annotationManager) {
+        alert("Le viewer n’est pas encore prêt.");
+        return;
+      }
+
+      const annotations = await annotationManager.getAnnotations();
+      const json = JSON.stringify(annotations, null, 2);
+
+      const blob = new Blob([json], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "annotations.json";
+      link.click();
+
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body>
+</html>
